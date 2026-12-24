@@ -1,6 +1,7 @@
 // Minimal Microsoft Graph client for editing SharePoint Excel files. Zero dependencies.
 // Auth: OAuth device code flow with the Microsoft Graph PowerShell public client; the refresh token is kept in
 // $GRAPH_EXCEL_HOME/token.json (default ~/.graph-excel, chmod 600) so it survives extension/plugin updates.
+// Where that folder doesn't last (cloud containers, CI), GRAPH_EXCEL_REFRESH_TOKEN supplies the refresh token instead.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,6 +15,7 @@ const AUTH = `https://login.microsoftonline.com/${TENANT}/oauth2/v2.0`;
 const usable = (v: string | undefined) => (v && !v.startsWith("${") ? v : undefined);
 export const HOME = usable(process.env.GRAPH_EXCEL_HOME) ?? path.join(os.homedir(), ".graph-excel");
 const TOKEN_FILE = path.join(HOME, "token.json");
+const envRefreshToken = () => usable(process.env.GRAPH_EXCEL_REFRESH_TOKEN?.trim());
 
 interface StoredToken {
   account?: string;
@@ -67,27 +69,42 @@ function saveToken(res: TokenResponse, previous: Partial<StoredToken> = {}): Sto
   return t;
 }
 
-async function post(url: string, form: Record<string, string>): Promise<{ ok: boolean; body: any }> {
+async function post(url: string, form: Record<string, string>): Promise<{ ok: boolean; status: number; body: any }> {
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams(form),
   });
-  return { ok: res.ok, body: await res.json().catch(() => ({})) };
+  return { ok: res.ok, status: res.status, body: await res.json().catch(() => ({})) };
 }
 
-async function refresh(t: StoredToken): Promise<StoredToken | null> {
+// Why Microsoft refused the last refresh token (expired, Conditional Access, ...).
+let refusal: string | undefined;
+export const refusalText = () => (refusal ? `Microsoft refused the saved sign-in${envRefreshToken() ? " (GRAPH_EXCEL_REFRESH_TOKEN)" : ""}: ${refusal}` : undefined);
+
+async function refresh(t: Pick<StoredToken, "refresh_token"> & Partial<StoredToken>): Promise<StoredToken | null> {
   const r = await post(`${AUTH}/token`, { client_id: CLIENT_ID, grant_type: "refresh_token", refresh_token: t.refresh_token, scope: SCOPE });
-  return r.ok ? saveToken(r.body, t) : null;
+  if (r.ok) return saveToken(r.body, t);
+  // An outage says nothing about the token: don't drop the sign-in, and don't move on to another account's token.
+  if (r.status >= 500 || r.status === 429 || r.status === 408) throw new Error(`Microsoft sign-in is temporarily unavailable (HTTP ${r.status}): try again shortly`);
+  refusal = String(r.body.error_description || r.body.error || `HTTP ${r.status}`).split(/\r?\n/)[0];
+  return null;
+}
+
+// The stored token comes first: it is the newest one. The environment's token is used when there is none, or it was refused.
+async function renew(stored: StoredToken | null): Promise<StoredToken | null> {
+  const fromEnv = envRefreshToken();
+  const renewed = stored?.refresh_token ? await refresh(stored) : null;
+  if (renewed || !fromEnv || fromEnv === stored?.refresh_token) return renewed;
+  return refresh({ refresh_token: fromEnv });
 }
 
 let refreshing: Promise<StoredToken | null> | null = null;
 export async function silentToken(): Promise<SignedIn | null> {
   let t = loadToken();
-  if (!t?.refresh_token) return null;
-  if (!t.access_token || Date.now() >= t.expires_at) {
-    const current = t;
-    refreshing ??= refresh(current).finally(() => (refreshing = null));
+  if (!t?.refresh_token || !t.access_token || Date.now() >= t.expires_at) {
+    const stored = t;
+    refreshing ??= renew(stored).finally(() => (refreshing = null));
     t = await refreshing;
   }
   return t && { token: t.access_token, account: t.account, expiresOn: new Date(t.expires_at).toISOString() };
@@ -95,7 +112,7 @@ export async function silentToken(): Promise<SignedIn | null> {
 
 export async function getToken(): Promise<string> {
   const t = await silentToken();
-  if (!t) throw new Error("Not signed in to Microsoft Graph: call login_status (or run `graph-excel-mcp login`)");
+  if (!t) throw new Error(["Not signed in to Microsoft Graph: call login_status (or run `graph-excel-mcp login`)", refusalText()].filter(Boolean).join(". "));
   return t.token;
 }
 

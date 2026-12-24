@@ -45,6 +45,10 @@ jobs:
           out=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | timeout 10 node dist/cli.js)
           echo "$out"
           echo "$out" | grep -q '"name":"graph-excel"'
+      - name: Shell commands on dist/
+        run: |
+          node dist/cli.js tools | grep -qx read_range
+          node dist/cli.js call login_status | grep -q '"signedIn": false'
 
   pack:
     runs-on: ubuntu-latest

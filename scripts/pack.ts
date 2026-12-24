@@ -115,7 +115,7 @@ fs.writeFileSync(
     mcpServers: {
       "graph-excel": {
         type: "stdio", command: "node", args: ["server/dist/cli.js"], cwd: ".", tool_timeout_sec: 120,
-        env_vars: ["GRAPH_EXCEL_HOME", "GRAPH_EXCEL_BRIDGE", "GRAPH_EXCEL_BRIDGE_PORT", "GRAPH_EXCEL_BRIDGE_ORIGIN"],
+        env_vars: ["GRAPH_EXCEL_HOME", "GRAPH_EXCEL_REFRESH_TOKEN", "GRAPH_EXCEL_BRIDGE", "GRAPH_EXCEL_BRIDGE_PORT", "GRAPH_EXCEL_BRIDGE_ORIGIN"],
       },
     },
   }),
@@ -150,6 +150,7 @@ fs.writeFileSync(
         transport: { type: "stdio" },
         environmentVariables: [
           { name: "GRAPH_EXCEL_HOME", description: "Folder for token.json and workbooks.json. Default: ~/.graph-excel", isRequired: false, format: "filepath" },
+          { name: "GRAPH_EXCEL_REFRESH_TOKEN", description: "Microsoft refresh token, for machines where that folder doesn't last", isRequired: false, isSecret: true },
         ],
       },
     ],
