@@ -5,7 +5,7 @@
 ## Cài dạng plugin (nên dùng)
 
 ```bash
-codex plugin marketplace add mickey-ichi/graph-excel-mcp
+codex plugin marketplace add DuongXuanBinh/graph-excel-mcp
 codex plugin add graph-excel@graph-excel
 ```
 

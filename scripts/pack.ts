@@ -120,13 +120,26 @@ fs.writeFileSync(
     },
   }),
 );
-// Marketplace for `codex plugin marketplace add mickey-ichi/graph-excel-mcp`.
+// Marketplace for `codex plugin marketplace add DuongXuanBinh/graph-excel-mcp`.
 fs.mkdirSync(path.join(ROOT, ".agents", "plugins"), { recursive: true });
 fs.writeFileSync(
   path.join(ROOT, ".agents", "plugins", "marketplace.json"),
   json({
     name: "graph-excel",
     plugins: [{ name: "graph-excel", source: { source: "local", path: "./plugin" }, policy: { installation: "AVAILABLE", authentication: "ON_INSTALL" }, category: "Productivity" }],
+  }),
+);
+
+// Marketplace for `claude plugin marketplace add DuongXuanBinh/graph-excel-mcp` and claude.ai. No version here: Claude Code reads it from
+// plugin/.claude-plugin/plugin.json, and users only get an update when that version changes.
+fs.mkdirSync(path.join(ROOT, ".claude-plugin"), { recursive: true });
+fs.writeFileSync(
+  path.join(ROOT, ".claude-plugin", "marketplace.json"),
+  json({
+    name: "graph-excel",
+    description: "Graph Excel: MCP server and skill for Excel workbooks on SharePoint, OneDrive and Teams.",
+    owner: { name: "DuongXuanBinh", url: "https://github.com/DuongXuanBinh" },
+    plugins: [{ name: "graph-excel", source: "./plugin", description: DESCRIPTION, category: "productivity" }],
   }),
 );
 
@@ -157,4 +170,4 @@ fs.writeFileSync(
   }),
 );
 
-console.log(`\n${path.relative(ROOT, out)}\nplugin/\nserver.json`);
+console.log(`\n${path.relative(ROOT, out)}\nplugin/\n.claude-plugin/marketplace.json\n.agents/plugins/marketplace.json\nserver.json`);
