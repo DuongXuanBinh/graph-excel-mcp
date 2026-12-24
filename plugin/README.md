@@ -86,7 +86,9 @@ graph-excel-mcp call read_range '{"file":"<SharePoint URL>","sheet":"Sheet1","ra
 graph-excel-mcp call write_values - < args.json
 ```
 
-It prints the result as JSON and exits with 1 on an error. Writes are dry runs here too, until `"send": true`. The Excel add-in tools need the running MCP server.
+These examples are for bash and zsh. In PowerShell, send the JSON on stdin: `Get-Content -Raw args.json | graph-excel-mcp call write_values -`.
+
+It prints the result as JSON and exits with 1 on an error. A block skipped as `conflict` or read back as `written-mismatch` is a result, not an error, so check each `status`. Writes are dry runs here too, until `"send": true`. The Excel add-in tools need the running MCP server and are refused here.
 
 ## Workbook aliases
 
@@ -182,7 +184,8 @@ The `Publish` workflow runs the tests, publishes to npm through trusted publishi
 ## Privacy
 
 graph-excel-mcp has no server of its own and collects nothing. It signs in to Microsoft with a device code and keeps
-the refresh token only in `~/.graph-excel/token.json` (mode 600) on your computer. It talks to Microsoft only —
+the refresh token only in `~/.graph-excel/token.json` (mode 600) on your computer, unless you supply one yourself in
+`GRAPH_EXCEL_REFRESH_TOKEN`. It talks to Microsoft only —
 `login.microsoftonline.com` to sign in and `graph.microsoft.com` to read and write the workbooks you point it at.
 Cell contents go to your AI agent (Claude, Codex, Cursor…) only when you ask for them, and are then handled under that
 provider's terms. The optional Excel add-in talks to the server only over `127.0.0.1` on your computer; its task pane

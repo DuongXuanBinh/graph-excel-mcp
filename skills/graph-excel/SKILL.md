@@ -27,8 +27,8 @@ description: Read and edit Excel workbooks on SharePoint, OneDrive or Teams thro
 When this session has a shell but no graph-excel tools (for example a cloud session), call the same tools through the command line. The flow, dry runs and hashes above stay the same.
 
 - `graph-excel-mcp tools` lists the tools; `graph-excel-mcp tools read_range` shows one tool's arguments.
-- `graph-excel-mcp call resolve '{"file":"<url>"}'` calls one tool. For long or quoted text, pass `-` and send the JSON on stdin.
-- If it says not signed in: run `graph-excel-mcp login` in the background, give the user the code it prints, and leave it running until they say they signed in. If the machine is temporary, tell them about `GRAPH_EXCEL_REFRESH_TOKEN` (docs/cloud.md). Never print the token or `token.json`, and never ask for it in the chat.
+- `graph-excel-mcp call resolve '{"file":"<url>"}'` calls one tool. For long or quoted text, pass `-` and send the JSON on stdin. It exits with 0 for a `conflict` or `written-mismatch` too, so read each `status`.
+- If it says not signed in: run `graph-excel-mcp login` in the background, give the user the code it prints, and leave it running until they say they signed in. If the machine is temporary, tell them about `GRAPH_EXCEL_REFRESH_TOKEN` (https://github.com/mickey-ichi/graph-excel-mcp/blob/main/docs/cloud.md). Never print the token or `token.json`, and never ask for it in the chat.
 
 ## Gotchas
 

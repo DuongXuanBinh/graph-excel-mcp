@@ -7,7 +7,6 @@
 //   graph-excel-mcp config     print ready-to-paste setup for Claude Code, Codex, Claude Desktop and Cursor
 //   graph-excel-mcp setup      copy the graph-excel skill into ~/.agents/skills (Codex, Cursor), ~/.claude/skills, ~/.codex/skills
 //   graph-excel-mcp addin-manifest   print where the Excel add-in manifest is (file in the package and its public URL)
-import fs from "node:fs";
 import { cliLogin } from "./graph.js";
 import { callTool, serve, toolsText } from "./mcp.js";
 import { addinManifestText, configText, installSkill } from "./setup.js";
@@ -18,6 +17,18 @@ const exit = (e) => {
     console.error(reason ? `${e.message} (${reason})` : e.message);
     process.exitCode = 1;
 };
+async function call() {
+    if (!name)
+        throw new Error("Usage: graph-excel-mcp call <tool> [json|-]");
+    let json = input;
+    if (input === "-") {
+        json = "";
+        process.stdin.setEncoding("utf8");
+        for await (const chunk of process.stdin)
+            json += chunk;
+    }
+    console.log(JSON.stringify(await callTool(name, json?.replace(/^\uFEFF/, "")), null, 2)); // files saved on Windows may start with a BOM
+}
 if (cmd === "login") {
     cliLogin().catch(exit);
 }
@@ -30,10 +41,7 @@ else if (cmd === "tools") {
     }
 }
 else if (cmd === "call") {
-    if (!name)
-        exit(new Error("Usage: graph-excel-mcp call <tool> [json|-]"));
-    else
-        callTool(name, input === "-" ? fs.readFileSync(0, "utf8") : input).then((out) => console.log(JSON.stringify(out, null, 2)), exit);
+    call().catch(exit);
 }
 else if (cmd === "config") {
     console.log(configText());

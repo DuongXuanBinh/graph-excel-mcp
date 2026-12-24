@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import * as excel from "./excel.ts";
 import * as addin from "./addin.ts";
 import { startBridge } from "./bridge.ts";
-import { silentToken, startLogin } from "./graph.ts";
+import { refusalText, silentToken, startLogin } from "./graph.ts";
 
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 // src/ when running .ts directly, dist/ when running the build — both sit directly under the package root.
@@ -45,7 +45,7 @@ export const TOOLS: Tool[] = [
       const t = await silentToken();
       if (t) return { signedIn: true, account: t.account, tokenExpires: t.expiresOn };
       const { message } = await startLogin();
-      return { signedIn: false, login: message };
+      return { signedIn: false, login: message, reason: refusalText() };
     },
   },
   {
@@ -453,6 +453,9 @@ async function handle(msg: Message): Promise<void> {
       const tool = TOOLS.find((t) => t.name === params?.name);
       if (!tool) return fail(id, -32602, `Unknown tool: ${params?.name}`);
       try {
+        // "false" as a string would count as true: never write on anything but a real boolean.
+        const sent = params?.arguments?.send;
+        if (sent !== undefined && sent !== null && typeof sent !== "boolean") throw new Error("send must be true or false, not a string or number");
         const out = await tool.call(params?.arguments ?? {});
         return reply(id, { content: [{ type: "text", text: JSON.stringify(out, null, 2) }] });
       } catch (e) {
@@ -466,9 +469,36 @@ async function handle(msg: Message): Promise<void> {
 
 /** `graph-excel-mcp tools [name]`: names and first sentences, or one tool's full description and input schema. */
 export function toolsText(name?: string): string {
-  if (!name) return TOOLS.map((t) => `${t.name}\n    ${t.description.split(/(?<=\.) /)[0]}`).join("\n");
+  if (!name) return TOOLS.map((t) => `${t.name}\n    ${t.description.split(/(?<=(?<!e\.g)\.) /)[0]}`).join("\n");
   const { description, inputSchema } = findTool(name);
   return `${name}\n${description}\n\n${JSON.stringify(inputSchema, null, 2)}`;
+}
+
+const ADDIN_TOOLS = new Set([
+  "bridge_status", "get_validation", "set_validation", "list_conditional_formats", "set_conditional_format", "set_view", "copy_sheet", "get_merged_areas",
+]);
+
+const typeOf = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
+
+/** Checks a value against the JSON Schema keywords the tools use. Returns one message per problem. */
+export function schemaProblems(value: any, schema: any, at = "arguments"): string[] {
+  const types: string[] = [schema.type ?? []].flat();
+  if (types.length && !types.some((t) => (t === "integer" ? Number.isInteger(value) : t === typeOf(value)))) return [`${at} must be ${types.join(" or ")}, got ${typeOf(value)}`];
+  const out: string[] = [];
+  if (schema.enum && !schema.enum.includes(value)) out.push(`${at} must be one of ${schema.enum.join(", ")}`);
+  if (schema.minimum !== undefined && value < schema.minimum) out.push(`${at} must be at least ${schema.minimum}`);
+  if (schema.maximum !== undefined && value > schema.maximum) out.push(`${at} must be at most ${schema.maximum}`);
+  if (Array.isArray(value) && schema.items) value.forEach((v, i) => out.push(...schemaProblems(v, schema.items, `${at}[${i}]`)));
+  if (typeOf(value) === "object") {
+    const properties = schema.properties ?? {};
+    for (const k of schema.required ?? []) if (value[k] === undefined) out.push(`${at}.${k} is missing`);
+    for (const [k, v] of Object.entries(value)) {
+      const known = Object.prototype.hasOwnProperty.call(properties, k) ? properties[k] : schema.additionalProperties;
+      if (known === false) out.push(`${at}.${k} is not a known argument (known: ${Object.keys(properties).join(", ") || "none"})`);
+      else if (known && typeof known === "object") out.push(...schemaProblems(v, known, `${at}.${k}`));
+    }
+  }
+  return out;
 }
 
 function findTool(name: string): Tool {
@@ -488,14 +518,12 @@ export async function callTool(name: string, json = "{}"): Promise<unknown> {
   }
   if (typeof args !== "object" || args === null || Array.isArray(args)) throw new Error("Arguments must be a JSON object");
   // MCP clients check arguments against the schema; here a misspelled `expected` would otherwise go unnoticed.
-  const { properties, required } = tool.inputSchema as { properties: Json; required: string[] };
-  const unknown = Object.keys(args).filter((k) => !Object.hasOwn(properties, k));
-  const missing = required.filter((k) => args[k] === undefined);
-  if (unknown.length) throw new Error(`${name}: unknown argument ${unknown.join(", ")} (known: ${Object.keys(properties).join(", ") || "none"})`);
-  if (missing.length) throw new Error(`${name}: missing argument ${missing.join(", ")}`);
+  const problems = schemaProblems(args, tool.inputSchema);
+  if (problems.length) throw new Error(`${name}: ${problems.join("; ")}`);
+  if (ADDIN_TOOLS.has(name)) throw new Error(`${name} needs the Excel add-in connected to a running MCP server, so it doesn't work through \`call\``);
   // A device code login needs a process that keeps waiting for the user; this one ends with the call.
   if (name === "login_status" && !(await silentToken()))
-    return { signedIn: false, login: "Run `graph-excel-mcp login` and keep it running until the user has entered the code, or set GRAPH_EXCEL_REFRESH_TOKEN" };
+    return { signedIn: false, reason: refusalText(), login: "Run `graph-excel-mcp login` and keep it running until the user has entered the code, or set GRAPH_EXCEL_REFRESH_TOKEN" };
   return tool.call(args);
 }
 

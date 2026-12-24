@@ -53,11 +53,20 @@ async function post(url, form) {
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams(form),
     });
-    return { ok: res.ok, body: await res.json().catch(() => ({})) };
+    return { ok: res.ok, status: res.status, body: await res.json().catch(() => ({})) };
 }
+// Why Microsoft refused the last refresh token (expired, Conditional Access, ...).
+let refusal;
+export const refusalText = () => (refusal ? `Microsoft refused the saved sign-in${envRefreshToken() ? " (GRAPH_EXCEL_REFRESH_TOKEN)" : ""}: ${refusal}` : undefined);
 async function refresh(t) {
     const r = await post(`${AUTH}/token`, { client_id: CLIENT_ID, grant_type: "refresh_token", refresh_token: t.refresh_token, scope: SCOPE });
-    return r.ok ? saveToken(r.body, t) : null;
+    if (r.ok)
+        return saveToken(r.body, t);
+    // An outage says nothing about the token: don't drop the sign-in, and don't move on to another account's token.
+    if (r.status >= 500 || r.status === 429 || r.status === 408)
+        throw new Error(`Microsoft sign-in is temporarily unavailable (HTTP ${r.status}): try again shortly`);
+    refusal = String(r.body.error_description || r.body.error || `HTTP ${r.status}`).split(/\r?\n/)[0];
+    return null;
 }
 // The stored token comes first: it is the newest one. The environment's token is used when there is none, or it was refused.
 async function renew(stored) {
@@ -80,7 +89,7 @@ export async function silentToken() {
 export async function getToken() {
     const t = await silentToken();
     if (!t)
-        throw new Error("Not signed in to Microsoft Graph: call login_status (or run `graph-excel-mcp login`)");
+        throw new Error(["Not signed in to Microsoft Graph: call login_status (or run `graph-excel-mcp login`)", refusalText()].filter(Boolean).join(". "));
     return t.token;
 }
 // Starts a device code login. Resolves with the sign-in message right away; `done` settles when the user
