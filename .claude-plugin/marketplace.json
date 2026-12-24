@@ -2,8 +2,8 @@
   "name": "graph-excel",
   "description": "Graph Excel: MCP server and skill for Excel workbooks on SharePoint, OneDrive and Teams.",
   "owner": {
-    "name": "DuongXuanBinh",
-    "url": "https://github.com/DuongXuanBinh"
+    "name": "mickey-ichi",
+    "url": "https://github.com/mickey-ichi"
   },
   "plugins": [
     {

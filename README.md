@@ -51,8 +51,7 @@ Update later with `claude plugin marketplace update graph-excel`, then `claude p
 To have the plugin on every computer where you sign in, add the same repo as a marketplace at
 [claude.ai/customize/plugins](https://claude.ai/customize/plugins) and turn the plugin on there instead.
 
-**Claude Code / any MCP host (stdio), without the plugin:** `npx` runs the npm package published from
-[mickey-ichi/graph-excel-mcp](https://github.com/mickey-ichi/graph-excel-mcp), not the code in this repo.
+**Claude Code / any MCP host (stdio), without the plugin:**
 
 ```bash
 claude mcp add --scope user graph-excel -- npx -y graph-excel-mcp
