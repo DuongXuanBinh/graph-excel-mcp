@@ -2,19 +2,34 @@
 // Entry point:
 //   graph-excel-mcp            serve MCP over stdio
 //   graph-excel-mcp login      sign in from a terminal
+//   graph-excel-mcp tools [name]         list the tools, or show one tool's arguments
+//   graph-excel-mcp call <tool> [json|-] call one tool from a shell, without an MCP client (- reads the JSON from stdin)
 //   graph-excel-mcp config     print ready-to-paste setup for Claude Code, Codex, Claude Desktop and Cursor
 //   graph-excel-mcp setup      copy the graph-excel skill into ~/.agents/skills (Codex, Cursor), ~/.claude/skills, ~/.codex/skills
 //   graph-excel-mcp addin-manifest   print where the Excel add-in manifest is (file in the package and its public URL)
+import fs from "node:fs";
 import { cliLogin } from "./graph.ts";
-import { serve } from "./mcp.ts";
+import { callTool, serve, toolsText } from "./mcp.ts";
 import { addinManifestText, configText, installSkill } from "./setup.ts";
 
-const cmd = process.argv[2];
+const [cmd, name, input] = process.argv.slice(2);
+const exit = (e: Error) => {
+  // Node's fetch only says "fetch failed"; the reason (ENOTFOUND, ECONNREFUSED, ...) is in the cause.
+  const reason = (e.cause as { code?: string } | undefined)?.code;
+  console.error(reason ? `${e.message} (${reason})` : e.message);
+  process.exitCode = 1;
+};
 if (cmd === "login") {
-  cliLogin().catch((e: Error) => {
-    console.error(e.message);
-    process.exit(1);
-  });
+  cliLogin().catch(exit);
+} else if (cmd === "tools") {
+  try {
+    console.log(toolsText(name));
+  } catch (e) {
+    exit(e as Error);
+  }
+} else if (cmd === "call") {
+  if (!name) exit(new Error("Usage: graph-excel-mcp call <tool> [json|-]"));
+  else callTool(name, input === "-" ? fs.readFileSync(0, "utf8") : input).then((out) => console.log(JSON.stringify(out, null, 2)), exit);
 } else if (cmd === "config") {
   console.log(configText());
 } else if (cmd === "setup") {

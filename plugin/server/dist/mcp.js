@@ -385,6 +385,44 @@ async function handle(msg) {
             return fail(id, -32601, `Method not found: ${method}`);
     }
 }
+/** `graph-excel-mcp tools [name]`: names and first sentences, or one tool's full description and input schema. */
+export function toolsText(name) {
+    if (!name)
+        return TOOLS.map((t) => `${t.name}\n    ${t.description.split(/(?<=\.) /)[0]}`).join("\n");
+    const { description, inputSchema } = findTool(name);
+    return `${name}\n${description}\n\n${JSON.stringify(inputSchema, null, 2)}`;
+}
+function findTool(name) {
+    const tool = TOOLS.find((t) => t.name === name);
+    if (!tool)
+        throw new Error(`Unknown tool: ${name} (run \`graph-excel-mcp tools\` for the list)`);
+    return tool;
+}
+/** `graph-excel-mcp call <tool> <json>`: one tool call without an MCP client, for agents that only have a shell. */
+export async function callTool(name, json = "{}") {
+    const tool = findTool(name);
+    let args;
+    try {
+        args = JSON.parse(json);
+    }
+    catch (e) {
+        throw new Error(`Arguments are not valid JSON: ${e.message}`);
+    }
+    if (typeof args !== "object" || args === null || Array.isArray(args))
+        throw new Error("Arguments must be a JSON object");
+    // MCP clients check arguments against the schema; here a misspelled `expected` would otherwise go unnoticed.
+    const { properties, required } = tool.inputSchema;
+    const unknown = Object.keys(args).filter((k) => !Object.hasOwn(properties, k));
+    const missing = required.filter((k) => args[k] === undefined);
+    if (unknown.length)
+        throw new Error(`${name}: unknown argument ${unknown.join(", ")} (known: ${Object.keys(properties).join(", ") || "none"})`);
+    if (missing.length)
+        throw new Error(`${name}: missing argument ${missing.join(", ")}`);
+    // A device code login needs a process that keeps waiting for the user; this one ends with the call.
+    if (name === "login_status" && !(await silentToken()))
+        return { signedIn: false, login: "Run `graph-excel-mcp login` and keep it running until the user has entered the code, or set GRAPH_EXCEL_REFRESH_TOKEN" };
+    return tool.call(args);
+}
 export function serve() {
     startBridge(); // only when GRAPH_EXCEL_BRIDGE=1
     // stdout is the protocol channel: route stray logs to stderr.
